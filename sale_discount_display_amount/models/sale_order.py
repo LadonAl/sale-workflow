@@ -39,29 +39,32 @@ class SaleOrder(models.Model):
 
     @api.model
     def _get_compute_discount_total_depends(self):
+        # What `_get_advantages()` reads besides the amounts of the order.
         return [
-            "order_line.discount_total",
-            "order_line.discount_subtotal",
-            "order_line.price_subtotal_no_discount",
-            "order_line.price_total_no_discount",
+            "amount_untaxed",
+            "amount_total",
+            "currency_id",
+            "document_tax_mode",
+            "partner_id",
+            "order_line.discount",
+            "order_line.display_type",
+            "order_line.extra_tax_data",
+            "order_line.price_unit",
+            "order_line.product_uom_qty",
+            "order_line.tax_ids",
         ]
 
     @api.depends(lambda self: self._get_compute_discount_total_depends())
     def _compute_discount_total(self):
         for order in self:
-            discount_total = sum(order.order_line.mapped("discount_total"))
-            discount_subtotal = sum(order.order_line.mapped("discount_subtotal"))
-            price_subtotal_no_discount = sum(
-                order.order_line.mapped("price_subtotal_no_discount")
-            )
-            price_total_no_discount = sum(
-                order.order_line.mapped("price_total_no_discount")
-            )
+            # Core gives the advantage (what the discounts take off) as a
+            # negative amount, the amounts of this module are positive.
+            advantage_excl, advantage_incl = order._get_advantages()
             order.update(
                 {
-                    "discount_total": discount_total,
-                    "discount_subtotal": discount_subtotal,
-                    "price_subtotal_no_discount": price_subtotal_no_discount,
-                    "price_total_no_discount": price_total_no_discount,
+                    "discount_subtotal": -advantage_excl,
+                    "discount_total": -advantage_incl,
+                    "price_subtotal_no_discount": order.amount_untaxed - advantage_excl,
+                    "price_total_no_discount": order.amount_total - advantage_incl,
                 }
             )

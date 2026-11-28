@@ -31,40 +31,39 @@ class SaleOrderLine(models.Model):
     )
 
     def _update_discount_display_fields(self):
+        AccountTax = self.env["account.tax"]
         for line in self:
-            line.price_subtotal_no_discount = 0
-            line.price_total_no_discount = 0
-            line.discount_total = 0
-            if not line.discount:
-                line.price_subtotal_no_discount = line.price_subtotal
-                line.price_total_no_discount = line.price_total
-                continue
-            price = line.price_unit
-            taxes = line.tax_ids.compute_all(
-                price,
-                line.order_id.currency_id,
-                line.product_uom_qty,
-                product=line.product_id,
-                partner=line.order_id.partner_shipping_id,
-            )
-
-            price_subtotal_no_discount = taxes["total_excluded"]
-            price_total_no_discount = taxes["total_included"]
-            discount_total = price_total_no_discount - line.price_total
-            discount_subtotal = price_subtotal_no_discount - line.price_subtotal
-
+            price_subtotal_no_discount = line.price_subtotal
+            price_total_no_discount = line.price_total
+            # Same definition as `sale.order._get_advantages()`: a negative
+            # discount (surcharge) is part of the undiscounted price.
+            if line.discount > 0:
+                company = line.company_id or self.env.company
+                base_line = line._prepare_base_line_for_taxes_computation(discount=0)
+                AccountTax._add_tax_details_in_base_line(base_line, company)
+                AccountTax._round_base_lines_tax_details([base_line], company)
+                tax_details = base_line["tax_details"]
+                price_subtotal_no_discount = tax_details["total_excluded_currency"]
+                price_total_no_discount = tax_details["total_included_currency"]
             line.update(
                 {
-                    "discount_total": discount_total,
-                    "discount_subtotal": discount_subtotal,
                     "price_subtotal_no_discount": price_subtotal_no_discount,
                     "price_total_no_discount": price_total_no_discount,
+                    "discount_subtotal": price_subtotal_no_discount
+                    - line.price_subtotal,
+                    "discount_total": price_total_no_discount - line.price_total,
                 }
             )
 
     @api.model
     def _get_compute_amount_depends(self):
-        return ["product_uom_qty", "discount", "price_unit", "tax_ids"]
+        return [
+            "product_uom_qty",
+            "discount",
+            "price_unit",
+            "tax_ids",
+            "document_tax_mode",
+        ]
 
     @api.depends(lambda self: self._get_compute_amount_depends())
     def _compute_amount(self):

@@ -37,10 +37,6 @@
                             <label for="price_total_no_discount" />
                             <field name="price_total_no_discount" nolabel="1" />
                         </div>
-                        <div class="d-flex" invisible="not display_discount_with_tax">
-                            <label for="discount_total" />
-                            <field name="discount_total" nolabel="1" />
-                        </div>
                     </group>
                 </xpath>
             </data>
