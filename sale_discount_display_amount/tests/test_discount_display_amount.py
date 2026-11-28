@@ -1,6 +1,7 @@
 # Copyright 2018 ACSONE SA/NV
 # License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl).
 
+from odoo import Command
 from odoo.tests.common import TransactionCase
 
 
@@ -12,9 +13,27 @@ class TestDiscountDisplay(TransactionCase):
         customer = self.env["res.partner"].create(
             {"name": "Customer TEST", "is_company": False, "email": "test@tes.ttest"}
         )
+        # The 15% sale tax used to come from the demo data, which is not installed
+        tax_group = self.env["account.tax.group"].create(
+            {"name": "Tax group TEST", "country_id": self.env.ref("base.us").id}
+        )
+        tax = self.env["account.tax"].create(
+            {
+                "name": "Tax 15%",
+                "tax_group_id": tax_group.id,
+                "type_tax_use": "sale",
+                "amount_type": "percent",
+                "amount": 15,
+            }
+        )
         so = self.env["sale.order"].create({"partner_id": customer.id})
         self.env["sale.order.line"].create(
-            {"order_id": so.id, "product_id": product1.id, "price_unit": 30.75}
+            {
+                "order_id": so.id,
+                "product_id": product1.id,
+                "price_unit": 30.75,
+                "tax_ids": [Command.set(tax.ids)],
+            }
         )
 
         first_line = so.order_line[0]
